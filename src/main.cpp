@@ -44,39 +44,64 @@ void setup() {
 }
 
 void pulseBlue() {
-    pixels.setPixelColor(0, pixels.Color(0, 0, 64));
-    pixels.show();
-    delay(100);
-    pixels.setPixelColor(0, pixels.Color(0, 0, 0));
-    pixels.show();
+    static unsigned long last = 0;
+    // static bool on = false;
+    static int brightness = 0;
+    static int step = 30; // speed
+    if (millis() - last > 30) {
+        // on = !on;
+        // if (on)
+        //     pixels.setPixelColor(0, pixels.Color(0, 0, 64));
+        // else
+        //     pixels.setPixelColor(0, pixels.Color(0, 0, 0));
+        brightness += step;
+        if (brightness >= 255 || brightness <= 0) {
+            step = -step;
+        } 
+        pixels.setPixelColor(0, pixels.Color(0, 0, brightness / 4));
+
+        pixels.show();
+        last = millis();
+    }
 }
 
 void doScan() {
-    pulseBlue();
-    Serial.println("\nScanning WiFi...\n");
-    int n = WiFi.scanNetworks();
-    Serial.println("Scan complete:\n");
+    Serial.println("Starting WiFi scan...");
+    WiFi.scanNetworks(true, false);  // async scan, include hidden
+}
 
-    int bestRssi = -999;
-    for (int i = 0; i < n; ++i) {
-        int rssi = WiFi.RSSI(i);
-        Serial.printf("%d: %s (%ddBm)\n", i + 1, WiFi.SSID(i).c_str(), rssi);
-        if (rssi > bestRssi) bestRssi = rssi;
-    }
+// Check scan state
+void checkScanComplete() {
+    int status = WiFi.scanComplete();
+    if (status == WIFI_SCAN_RUNNING) {
+        pulseBlue();
+    } else if (status >= 0) {
+        Serial.printf("Scan complete: %d networks found\n", status);
+        int bestRssi = -999;
 
-    // Show best RSSI as color
-    if (n > 0) {
-        if (bestRssi > -55)
-            pixels.setPixelColor(0, pixels.Color(0, 255, 0));
-        else if (bestRssi > -70)
-            pixels.setPixelColor(0, pixels.Color(255, 128, 0));
-        else
-            pixels.setPixelColor(0, pixels.Color(255, 0, 0));
-    } else {
-        pixels.setPixelColor(0, pixels.Color(0, 0, 32));
+        for (int i = 0; i < status; ++i) {
+            int rssi = WiFi.RSSI(i);
+            Serial.printf("%d: %s (%ddBm)\n", i + 1, WiFi.SSID(i).c_str(), rssi);
+            if (rssi > bestRssi) bestRssi = rssi;
+        }
+        Serial.printf("> "); // this works
+        // redrawLine("> "); // this does not
+
+        // NeoPixel color based on strongest RSSI
+        if (status > 0) {
+            if (bestRssi > -55)
+                pixels.setPixelColor(0, pixels.Color(0, 255, 0)); // strong = green
+            else if (bestRssi > -70)
+                pixels.setPixelColor(0, pixels.Color(255, 128, 0)); // medium = orange
+            else
+                pixels.setPixelColor(0, pixels.Color(255, 0, 0));   // weak = red
+        } else {
+            pixels.setPixelColor(0, pixels.Color(0, 0, 32)); // no networks = dim blue
+        }
+        pixels.show();
+
+        WiFi.scanDelete(); // free memory
     }
-    pixels.show();
-    WiFi.scanDelete();
 }
 
 // Read one line from Serial
@@ -86,6 +111,21 @@ String readLineInteractive() {
 
     while (Serial.available()) {
         char c = (char)Serial.read();
+
+        // Ctrl+C: cancel line completely
+        // if (c == 0x03) {  // Ctrl+C (ETX)
+        //     line = "";
+        //     Serial.println();    // move down a line
+        //     redrawLine("");      // clear prompt and redraw
+        //     continue;
+        // }
+
+        // Ctrl+U: clear current input
+        // if (c == 0x15) {  // Ctrl+U (NAK)
+        //     line = "";
+        //     redrawLine("");       // keep prompt, just empty line
+        //     continue;
+        // }
 
         if (escState == 1) { // got ESC
             if (c == '[') {
@@ -158,6 +198,8 @@ String readLineInteractive() {
 }
 
 void loop() {
+    checkScanComplete();
+
     String cmd = readLineInteractive();
     if (cmd.length() == 0) return;
 
@@ -174,12 +216,16 @@ void loop() {
         pixels.setBrightness(pixelBrightness);
         pixels.show();
         Serial.printf("Brightness set to %d\n", pixelBrightness);
+        redrawLine("> ");
     } else if (cmd == "HELP") {
+        Serial.println("==============================================================");
         Serial.println("Commands:");
         Serial.println("  SCAN           - scan WiFi networks");
         Serial.println("  BRIGHT <0-255> - set NeoPixel brightness");
         Serial.println("  HELP           - show this message");
+        Serial.println("==============================================================");
     } else {
         Serial.println("Unknown command. Use SCAN or BRIGHT <0-255>");
+        redrawLine("> ");
     }
 }

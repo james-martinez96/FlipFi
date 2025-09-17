@@ -1,0 +1,64 @@
+# CompileFlags:
+#   Add: 
+#     # Include PlatformIO build directories
+#     - -I.pio/build/metro_esp32s2/FrameworkArduino
+#     - -I.pio/packages/framework-arduinoespressif32/cores/esp32
+#     - -I.pio/packages/framework-arduinoespressif32/variants/metroesp32s2
+#     - -I.pio/libdeps/metro_esp32s2
+#
+# # Optional: force C++17 if your project uses it
+# CompileFlags:
+#   Remove: [-std=gnu++14]
+#   Add: [-std=gnu++17]
+#
+# # Optional: predefine Arduino macros if clangd still complains
+# Index:
+#   Background: true
+#   Standard: c++17
+#   Predefines:
+#     - ARDUINO=10813
+#     - ESP32
+#     - ARDUINO_ARCH_ESP32
+#     - ARDUINO_VARIANT=metroesp32s2
+
+# CompileFlags:
+#   Add:
+#     # Include the ESP32 core headers
+#     - -I${workspaceFolder}/.pio/packages/framework-arduinoespressif32/cores/esp32
+#     # Include the board variant headers (PlatformIO sets this per board)
+#     - -I${workspaceFolder}/.pio/packages/framework-arduinoespressif32/variants/${PIO_BOARD_VARIANT}
+#     # Include libraries (optional, resolves library headers)
+#     - -I${workspaceFolder}/.pio/libdeps/${PIO_ENVIRONMENT}
+#   Remove: [-std=gnu++14]
+#   Add: [-std=gnu++17]
+#
+# Index:
+#   Background: true
+#   Standard: c++17
+#
+# Preprocessor:
+#   Define:
+#     - ARDUINO=10813            # Arduino version macro
+#     - ESP32                     # Generic ESP32 macro
+#     - ARDUINO_ARCH_ESP32        # ESP32 architecture macro
+#     - F_CPU=240000000           # CPU speed (optional)
+
+CompileFlags:
+  Add:
+    # Add core and variant includes for the active PIO environment
+    - -I${workspaceFolder}/.pio/build/${PIOENV}/framework-arduinoespressif32/cores/esp32
+    - -I${workspaceFolder}/.pio/build/${PIOENV}/framework-arduinoespressif32/variants/${PIOBOARD}
+    - -I${workspaceFolder}/.pio/libdeps/${PIOENV}
+  Remove: [-std=gnu++14]
+  Add: [-std=gnu++17]
+
+Index:
+  Background: true
+  Standard: c++17
+
+Preprocessor:
+  Define:
+    - ARDUINO=10813
+    - ESP32
+    - ARDUINO_ARCH_ESP32
+    - F_CPU=240000000

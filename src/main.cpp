@@ -1,13 +1,31 @@
-#include <Arduino.h>
+#include "esp32-hal-ledc.h"
 #include <WiFi.h>
-#include <Adafruit_NeoPixel.h>
 
-#define NEOPIXEL_PIN 45   // GPIO pin connected to NeoPixel data-in
-#define NUM_PIXELS   1   // number of NeoPixels (often 1 on dev boards)
+struct RGB {
+  const int pin;
+  const int channel;
+};
 
-Adafruit_NeoPixel pixels(NUM_PIXELS, NEOPIXEL_PIN, NEO_GRB + NEO_KHZ800);
+struct LedColor {
+  int r;
+  int g;
+  int b;
+};
 
-uint8_t pixelBrightness = 25; // Adjust brightness (0-255)
+// Define hardware pins
+RGB red = {6, 0};
+RGB green = {5, 1};
+RGB blue = {4, 2};
+
+// Define reusable color constants
+const LedColor RED = {255, 0, 0};
+const LedColor GREEN = {0, 255, 0};
+const LedColor BLUE = {0, 0, 255};
+const LedColor YELLOW = {255, 30, 0};
+const LedColor ORANGE = {200, 40, 0};
+
+const int freq = 5000;
+const int resolution = 8; // 8-bit resolution (0-255)
 
 // Command History
 #define HISTORY_SIZE 8
@@ -32,38 +50,77 @@ void redrawLine(const String &txt) {
     prevLen = txt.length();
 }
 
+void setBrightness(RGB color, int brightness) {
+  // Invert the brightness value for the Common Anode LED
+  int invertedValue = 255 - brightness;
+  ledcWrite(color.channel, invertedValue);
+}
+
+void displayColor(LedColor color, int brightnessPercent) {
+  // Clamp brightness between 0–100
+  if (brightnessPercent < 0) {
+    brightnessPercent = 0;
+  }
+
+  if (brightnessPercent > 100) {
+    brightnessPercent = 100;
+  }
+
+  float scale = brightnessPercent / 100.0f;
+
+  setBrightness(red, int(color.r * scale));
+  setBrightness(green, int(color.g * scale));
+  setBrightness(blue, int(color.b * scale));
+}
+
+void setupLED() {
+  // Configure and attach the PWM channels for all colors
+  ledcSetup(red.channel, freq, resolution);
+  ledcAttachPin(red.pin, red.channel);
+
+  ledcSetup(green.channel, freq, resolution);
+  ledcAttachPin(green.pin, green.channel);
+
+  ledcSetup(blue.channel, freq, resolution);
+  ledcAttachPin(blue.pin, blue.channel);
+
+  displayColor(GREEN, 1);
+}
+
 void setup() {
-    Serial.begin(115200);
-    delay(1000);
+  setupLED();
 
-    pixels.begin();
-    pixels.setBrightness(pixelBrightness);
-    pixels.show(); // all off
+  Serial.begin(115200);
+  delay(1000);
 
-    Serial.println("ESP32-S2 Hello from PlatformIO!");
+  // pixels.begin();
+  // pixels.setBrightness(pixelBrightness);
+  // pixels.show(); // all off
+
+  Serial.println("ESP32-S2 Hello from PlatformIO!");
 }
 
-void pulseBlue() {
-    static unsigned long last = 0;
-    // static bool on = false;
-    static int brightness = 0;
-    static int step = 30; // speed
-    if (millis() - last > 30) {
-        // on = !on;
-        // if (on)
-        //     pixels.setPixelColor(0, pixels.Color(0, 0, 64));
-        // else
-        //     pixels.setPixelColor(0, pixels.Color(0, 0, 0));
-        brightness += step;
-        if (brightness >= 255 || brightness <= 0) {
-            step = -step;
-        } 
-        pixels.setPixelColor(0, pixels.Color(0, 0, brightness / 4));
-
-        pixels.show();
-        last = millis();
-    }
-}
+// void pulseBlue() {
+//     static unsigned long last = 0;
+//     // static bool on = false;
+//     static int brightness = 0;
+//     static int step = 30; // speed
+//     if (millis() - last > 30) {
+//         // on = !on;
+//         // if (on)
+//         //     pixels.setPixelColor(0, pixels.Color(0, 0, 64));
+//         // else
+//         //     pixels.setPixelColor(0, pixels.Color(0, 0, 0));
+//         brightness += step;
+//         if (brightness >= 255 || brightness <= 0) {
+//             step = -step;
+//         } 
+//         pixels.setPixelColor(0, pixels.Color(0, 0, brightness / 4));
+//
+//         pixels.show();
+//         last = millis();
+//     }
+// }
 
 void doScan() {
     Serial.println("Starting WiFi scan...");
@@ -74,7 +131,8 @@ void doScan() {
 void checkScanComplete() {
     int status = WiFi.scanComplete();
     if (status == WIFI_SCAN_RUNNING) {
-        pulseBlue();
+        // pulseBlue();
+        displayColor(BLUE, 30);
     } else if (status >= 0) {
         Serial.printf("Scan complete: %d networks found\n", status);
         int bestRssi = -999;
@@ -90,16 +148,14 @@ void checkScanComplete() {
         // NeoPixel color based on strongest RSSI
         if (status > 0) {
             if (bestRssi > -55)
-                pixels.setPixelColor(0, pixels.Color(0, 255, 0)); // strong = green
+                displayColor(GREEN, 50);
             else if (bestRssi > -70)
-                pixels.setPixelColor(0, pixels.Color(255, 128, 0)); // medium = orange
+                displayColor(YELLOW, 50);
             else
-                pixels.setPixelColor(0, pixels.Color(255, 0, 0));   // weak = red
+                displayColor(RED, 50);
         } else {
-            pixels.setPixelColor(0, pixels.Color(0, 0, 32)); // no networks = dim blue
+            displayColor(BLUE, 50);
         }
-        pixels.show();
-
         WiFi.scanDelete(); // free memory
     }
 }
@@ -208,16 +264,18 @@ void loop() {
 
     if (cmd == "SCAN") {
         doScan();
-    } else if (cmd.startsWith("BRIGHT ")) {
-        int val = cmd.substring(7).toInt();
-        if (val < 0) val = 0;
-        if (val > 255) val = 255;
-        pixelBrightness = val;
-        pixels.setBrightness(pixelBrightness);
-        pixels.show();
-        Serial.printf("Brightness set to %d\n", pixelBrightness);
-        redrawLine("> ");
-    } else if (cmd == "HELP") {
+    } 
+    // else if (cmd.startsWith("BRIGHT ")) {
+    //     int val = cmd.substring(7).toInt();
+    //     if (val < 0) val = 0;
+    //     if (val > 255) val = 255;
+    //     pixelBrightness = val;
+    //     pixels.setBrightness(pixelBrightness);
+    //     pixels.show();
+    //     Serial.printf("Brightness set to %d\n", pixelBrightness);
+    //     redrawLine("> ");
+    // } 
+    else if (cmd == "HELP") {
         Serial.println("==============================================================");
         Serial.println("Commands:");
         Serial.println("  SCAN           - scan WiFi networks");

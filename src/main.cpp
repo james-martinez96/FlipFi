@@ -1,6 +1,14 @@
+#include <Arduino.h>
 #include <WiFi.h>
 
+#include <cstdio>
+
+#include "HardwareSerial.h"
+#include "USBCDC.h"
 #include "esp32-hal-ledc.h"
+
+#define UART_TX 13
+#define UART_RX 14
 
 struct RGB {
 	const int pin;
@@ -41,6 +49,13 @@ void redrawLine(const String& txt) {
 	Serial.print("\r> ");
 	Serial.print(txt);
 
+	// FIX: Read incoming UART data cleanly without echoing it back into an
+	// infinite loop
+	while (Serial1.available()) {
+		char c = Serial1.read();
+		Serial.write(c);
+	}
+
 	int pad = prevLen - txt.length();
 	if (pad > 0) {
 		for (int i = 0; i < pad; i++) Serial.print(" ");
@@ -52,20 +67,13 @@ void redrawLine(const String& txt) {
 }
 
 void setBrightness(RGB color, int brightness) {
-	// Invert the brightness value for the Common Anode LED
-	int invertedValue = 255 - brightness;
+	int invertedValue = 255 - brightness;  // Invert for Common Anode LED
 	ledcWrite(color.channel, invertedValue);
 }
 
 void displayColor(LedColor color, int brightnessPercent) {
-	// Clamp brightness between 0–100
-	if (brightnessPercent < 0) {
-		brightnessPercent = 0;
-	}
-
-	if (brightnessPercent > 100) {
-		brightnessPercent = 100;
-	}
+	if (brightnessPercent < 0) brightnessPercent = 0;
+	if (brightnessPercent > 100) brightnessPercent = 100;
 
 	float scale = brightnessPercent / 100.0f;
 
@@ -75,7 +83,6 @@ void displayColor(LedColor color, int brightnessPercent) {
 }
 
 void setupLED() {
-	// Configure and attach the PWM channels for all colors
 	ledcSetup(red.channel, freq, resolution);
 	ledcAttachPin(red.pin, red.channel);
 
@@ -94,48 +101,26 @@ void setup() {
 	Serial.begin(115200);
 	delay(1000);
 
-	// pixels.begin();
-	// pixels.setBrightness(pixelBrightness);
-	// pixels.show(); // all off
+	// Initialize hardware UART Matrix routing explicitly
+	Serial1.begin(115200, SERIAL_8N1, UART_RX, UART_TX);
+	delay(100);
+	Serial1.print("UART READY\r\n");
 
 	Serial.println("ESP32-S2 Hello from PlatformIO!");
+	Serial.print("\r> ");
 }
-
-// void pulseBlue() {
-//     static unsigned long last = 0;
-//     // static bool on = false;
-//     static int brightness = 0;
-//     static int step = 30; // speed
-//     if (millis() - last > 30) {
-//         // on = !on;
-//         // if (on)
-//         //     pixels.setPixelColor(0, pixels.Color(0, 0, 64));
-//         // else
-//         //     pixels.setPixelColor(0, pixels.Color(0, 0, 0));
-//         brightness += step;
-//         if (brightness >= 255 || brightness <= 0) {
-//             step = -step;
-//         }
-//         pixels.setPixelColor(0, pixels.Color(0, 0, brightness / 4));
-//
-//         pixels.show();
-//         last = millis();
-//     }
-// }
 
 void doScan() {
 	Serial.println("Starting WiFi scan...");
 	WiFi.scanNetworks(true, false);	 // async scan, include hidden
 }
 
-// Check scan state
 void checkScanComplete() {
 	int status = WiFi.scanComplete();
 	if (status == WIFI_SCAN_RUNNING) {
-		// pulseBlue();
 		displayColor(BLUE, 30);
 	} else if (status >= 0) {
-		Serial.printf("Scan complete: %d networks found\n", status);
+		Serial.printf("\nScan complete: %d networks found\n", status);
 		int bestRssi = -999;
 
 		for (int i = 0; i < status; ++i) {
@@ -144,10 +129,8 @@ void checkScanComplete() {
 				      WiFi.SSID(i).c_str(), rssi);
 			if (rssi > bestRssi) bestRssi = rssi;
 		}
-		Serial.printf("> ");  // this works
-		// redrawLine("> "); // this does not
+		Serial.print("\r> ");
 
-		// NeoPixel color based on strongest RSSI
 		if (status > 0) {
 			if (bestRssi > -55)
 				displayColor(GREEN, 50);
@@ -162,37 +145,46 @@ void checkScanComplete() {
 	}
 }
 
-// Read one line from Serial
+String readLineFrom(Stream& port) {
+	static String line1 = "";
+
+	while (port.available()) {
+		char c = port.read();
+
+		// Print deep debug directly to the PC console
+		Serial.printf(
+		    "\n[UART1 Hardware Pin Received: 0x%02X ('%c')]\n> ",
+		    (uint8_t)c, (c >= 32 && c <= 126) ? c : '.');
+
+		if (c == '\r' || c == '\n') {
+			if (line1.length() == 0) continue;
+			String out = line1;
+			line1 = "";
+			return out;
+		}
+
+		if (line1.length() < 64) {
+			line1 += c;
+		}
+	}
+	return "";
+}
+
 String readLineInteractive() {
-	static String line;
-	static int escState = 0;  // track escape sequences
+	static String line = "";
+	static int escState = 0;
 
 	while (Serial.available()) {
 		char c = (char)Serial.read();
 
-		// Ctrl+C: cancel line completely
-		// if (c == 0x03) {  // Ctrl+C (ETX)
-		//     line = "";
-		//     Serial.println();    // move down a line
-		//     redrawLine("");      // clear prompt and redraw
-		//     continue;
-		// }
-
-		// Ctrl+U: clear current input
-		// if (c == 0x15) {  // Ctrl+U (NAK)
-		//     line = "";
-		//     redrawLine("");       // keep prompt, just empty line
-		//     continue;
-		// }
-
-		if (escState == 1) {  // got ESC
+		if (escState == 1) {
 			if (c == '[') {
 				escState = 2;
 				continue;
 			}
 			escState = 0;
-		} else if (escState == 2) {  // CSI
-			if (c == 'A') {	     // UP arrow
+		} else if (escState == 2) {
+			if (c == 'A') {	 // UP arrow
 				if (historyCount > 0) {
 					if (historyIndex < 0)
 						historyIndex = historyCount;
@@ -217,12 +209,12 @@ String readLineInteractive() {
 			continue;
 		}
 
-		if (c == 27) {	// ESC
+		if (c == 27) {
 			escState = 1;
 			continue;
 		}
 
-		if (c == '\b' || c == 127) {  // Backspace
+		if (c == '\b' || c == 127) {
 			if (line.length() > 0) {
 				line.remove(line.length() - 1);
 				Serial.print("\b \b");
@@ -230,7 +222,7 @@ String readLineInteractive() {
 			continue;
 		}
 
-		if (c == '\r' || c == '\n') {  // Enter
+		if (c == '\r' || c == '\n') {
 			if (line.length() == 0) {
 				Serial.print("\r> ");
 				continue;
@@ -238,7 +230,6 @@ String readLineInteractive() {
 			Serial.println();
 			String out = line;
 
-			// store in history
 			if (historyCount < HISTORY_SIZE) {
 				history[historyCount++] = out;
 			} else {
@@ -251,7 +242,6 @@ String readLineInteractive() {
 			return out;
 		}
 
-		// Normal char
 		line += c;
 		Serial.print(c);
 	}
@@ -261,38 +251,79 @@ String readLineInteractive() {
 void loop() {
 	checkScanComplete();
 
-	String cmd = readLineInteractive();
-	if (cmd.length() == 0) return;
+	// 1. Check for inputs arriving on physical GPIO pins 13 & 14
+	String uart = readLineFrom(Serial1);
+	if (uart.length() > 0) {
+		Serial.print("\nUART1 Received Command: ");
+		Serial.println(uart);
 
-	cmd.trim();  // remove whitespace
-	cmd.toUpperCase();
+		uart.trim();
+		uart.toUpperCase();
 
-	if (cmd == "SCAN") {
-		doScan();
+		if (uart == "SCAN") {
+			Serial1.print("Scanning...\r\n");
+			doScan();
+		} else if (uart == "PING") {
+			Serial1.print("PONG\r\n");
+		}
+		Serial.print("\r> ");
 	}
-	// else if (cmd.startsWith("BRIGHT ")) {
-	//     int val = cmd.substring(7).toInt();
-	//     if (val < 0) val = 0;
-	//     if (val > 255) val = 255;
-	//     pixelBrightness = val;
-	//     pixels.setBrightness(pixelBrightness);
-	//     pixels.show();
-	//     Serial.printf("Brightness set to %d\n", pixelBrightness);
-	//     redrawLine("> ");
-	// }
-	else if (cmd == "HELP") {
-		Serial.println(
-		    "=========================================================="
-		    "====");
-		Serial.println("Commands:");
-		Serial.println("  SCAN           - scan WiFi networks");
-		Serial.println("  BRIGHT <0-255> - set NeoPixel brightness");
-		Serial.println("  HELP           - show this message");
-		Serial.println(
-		    "=========================================================="
-		    "====");
-	} else {
-		Serial.println("Unknown command. Use SCAN or BRIGHT <0-255>");
-		redrawLine("> ");
+
+	// 2. Check for inputs arriving from PC USB Terminal
+	String cmd = readLineInteractive();
+
+	// FIX: Only process shell commands if a complete line was submitted!
+	if (cmd.length() > 0) {
+		Serial.print("CMD HEX: ");
+		for (size_t i = 0; i < cmd.length(); i++) {
+			Serial.printf("%02X ", (uint8_t)cmd[i]);
+		}
+		Serial.println();
+
+		cmd.trim();
+		cmd.toUpperCase();
+
+		if (cmd == "SCAN") {
+			doScan();
+		} else if (cmd == "U") {
+			Serial.println(
+			    "Sending 'HELLO\\r\\n' to GPIO Pin 13...");
+			Serial1.print("HELLO\r\n");
+		} else if (cmd == "LOOP") {
+			Serial.println(
+			    "Sending hardware loopback payload to Pin 13...");
+			Serial1.print("LOOPBACK\n");
+
+			// Give it a tiny moment to let the hardware serialize
+			// the bits
+			delay(20);
+
+			if (Serial1.available()) {
+				Serial.println(
+				    "SUCCESS: UART is receiving data back on "
+				    "Pin 14!");
+			} else {
+				Serial.println(
+				    "FAILURE: No data detected on Pin 14. "
+				    "Check loopback jumper wire.");
+			}
+		} else if (cmd == "HELP") {
+			Serial.println(
+			    "=================================================="
+			    "==");
+			Serial.println("Commands:");
+			Serial.println("  SCAN  - scan WiFi networks");
+			Serial.println(
+			    "  U     - Send test text out through GPIO Pin 13");
+			Serial.println(
+			    "  LOOP  - Execute internal jumper wire test");
+			Serial.println("  HELP  - show this message");
+			Serial.println(
+			    "=================================================="
+			    "==");
+		} else {
+			Serial.println("Unknown command.");
+		}
+		Serial.print("\r> ");
 	}
 }

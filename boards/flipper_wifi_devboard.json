@@ -1,23 +1,54 @@
 {
+  "name": "Flipper Zero WiFi Dev Board",
+  "vendor": "Flipper Devices",
+  "url": "https://github.com/flipperdevices/flipperzero-firmware",
+  "platform": "espressif32",
+  "frameworks": ["arduino"],
+
   "build": {
     "core": "esp32",
-    "cpu": "esp32s2",
+    "mcu": "esp32s2",
+    "variant": "esp32s2",
     "f_cpu": "240000000L",
+    "f_flash": "40000000L",
+    "flash_mode": "dio",
     "flash_size": "4MB",
-    "f_flash": "80000000L",
-    "board": "flipper_wifi_devboard",
-    "variant": "wrover_s2"
+    "partitions": "default.csv",
+    "hw_flash_extra_images": [],
+    "extra_flags": [
+      "-DARDUINO_FLIPPER_WIFI_DEVBOARD",
+      "-DARDUINO_USB_MODE=0",
+      "-DARDUINO_USB_CDC_ON_BOOT=0"
+    ]
   },
+
   "upload": {
-    "maximum_ram_size": 320000,
-    "maximum_size": 4000000,
-    "speed": 460800,
     "protocol": "esptool",
-    "extra_flags": "--chip esp32s2"
+    "maximum_size": 4194304,
+    "maximum_ram_size": 327680,
+    "speed": 115200,
+    "require_upload_port": true,
+    "use_1200bps_touch": true,
+    "wait_for_upload_port": true
   },
-  "frameworks": ["arduino"],
-  "platform": "espressif32",
-  "name": "Flipper WiFi Devboard ESP32-S2-WROVER",
-  "vendor": "Flipper",
-  "url": "https://flipperzero.one"
+
+  "hwids": [
+    ["0x303A", "0x1001"]
+  ],
+
+  "pins": {
+    "USB_DM": 19,
+    "USB_DP": 20,
+
+    "BOOT": 0,
+    "RESET": "EN",
+
+    "UART_TX": 13,
+    "UART_RX": 14
+  },
+
+  "connectivity": [
+    "wifi",
+    "usb"
+  ]
 }

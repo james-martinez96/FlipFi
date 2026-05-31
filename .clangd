@@ -1,5 +1,5 @@
 # CompileFlags:
-#   Add: 
+#   Add:
 #     # Include PlatformIO build directories
 #     - -I.pio/build/metro_esp32s2/FrameworkArduino
 #     - -I.pio/packages/framework-arduinoespressif32/cores/esp32
@@ -43,22 +43,31 @@
 #     - ARDUINO_ARCH_ESP32        # ESP32 architecture macro
 #     - F_CPU=240000000           # CPU speed (optional)
 
+# CompileFlags:
+#   CompilationDatabase: "."
+#   Add:
+#     - -std=gnu++17
+#     # Preprocessor definitions are passed here instead
+#     - -DARDUINO=10813
+#     - -DESP32
+#     - -DARDUINO_ARCH_ESP32
+#     - -DF_CPU=240000000L
+#   Remove:
+#     - -std=gnu++14
+#     - -mlongcalls
+#     - -fno-tree-switch-conversion
+#     - -fstrict-volatile-bitfields
+#
+# Index:
+#   Background: Build
+
 CompileFlags:
-  Add:
-    # Add core and variant includes for the active PIO environment
-    - -I${workspaceFolder}/.pio/build/${PIOENV}/framework-arduinoespressif32/cores/esp32
-    - -I${workspaceFolder}/.pio/build/${PIOENV}/framework-arduinoespressif32/variants/${PIOBOARD}
-    - -I${workspaceFolder}/.pio/libdeps/${PIOENV}
-  Remove: [-std=gnu++14]
-  Add: [-std=gnu++17]
+  CompilationDatabase: "."
+  Remove: 
+    - -std=gnu++14
+    - -mlongcalls
+    - -fno-tree-switch-conversion
+    - -fstrict-volatile-bitfields
 
 Index:
-  Background: true
-  Standard: c++17
-
-Preprocessor:
-  Define:
-    - ARDUINO=10813
-    - ESP32
-    - ARDUINO_ARCH_ESP32
-    - F_CPU=240000000
+  Background: Build

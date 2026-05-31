@@ -51,10 +51,10 @@ void redrawLine(const String& txt) {
 
 	// FIX: Read incoming UART data cleanly without echoing it back into an
 	// infinite loop
-	while (Serial1.available()) {
-		char c = Serial1.read();
-		Serial.write(c);
-	}
+	// while (Serial1.available()) {
+	//     char c = Serial1.read();
+	//     Serial.write(c);
+	// }
 
 	int pad = prevLen - txt.length();
 	if (pad > 0) {
@@ -102,9 +102,9 @@ void setup() {
 	delay(1000);
 
 	// Initialize hardware UART Matrix routing explicitly
-	Serial1.begin(115200, SERIAL_8N1, UART_RX, UART_TX);
+	// Serial1.begin(115200, SERIAL_8N1, UART_RX, UART_TX);
 	delay(100);
-	Serial1.print("UART READY\r\n");
+	// Serial1.print("UART READY\r\n");
 
 	Serial.println("ESP32-S2 Hello from PlatformIO!");
 	Serial.print("\r> ");
@@ -252,22 +252,22 @@ void loop() {
 	checkScanComplete();
 
 	// 1. Check for inputs arriving on physical GPIO pins 13 & 14
-	String uart = readLineFrom(Serial1);
-	if (uart.length() > 0) {
-		Serial.print("\nUART1 Received Command: ");
-		Serial.println(uart);
-
-		uart.trim();
-		uart.toUpperCase();
-
-		if (uart == "SCAN") {
-			Serial1.print("Scanning...\r\n");
-			doScan();
-		} else if (uart == "PING") {
-			Serial1.print("PONG\r\n");
-		}
-		Serial.print("\r> ");
-	}
+	// String uart = readLineFrom(Serial1);
+	// if (uart.length() > 0) {
+	//     Serial.print("\nUART1 Received Command: ");
+	//     Serial.println(uart);
+	//
+	//     uart.trim();
+	//     uart.toUpperCase();
+	//
+	//     if (uart == "SCAN") {
+	//         Serial1.print("Scanning...\r\n");
+	//         doScan();
+	//     } else if (uart == "PING") {
+	//         Serial1.print("PONG\r\n");
+	//     }
+	//     Serial.print("\r> ");
+	// }
 
 	// 2. Check for inputs arriving from PC USB Terminal
 	String cmd = readLineInteractive();
@@ -288,25 +288,25 @@ void loop() {
 		} else if (cmd == "U") {
 			Serial.println(
 			    "Sending 'HELLO\\r\\n' to GPIO Pin 13...");
-			Serial1.print("HELLO\r\n");
+			// Serial1.print("HELLO\r\n");
 		} else if (cmd == "LOOP") {
 			Serial.println(
 			    "Sending hardware loopback payload to Pin 13...");
-			Serial1.print("LOOPBACK\n");
+			// Serial1.print("LOOPBACK\n");
 
 			// Give it a tiny moment to let the hardware serialize
 			// the bits
 			delay(20);
 
-			if (Serial1.available()) {
-				Serial.println(
-				    "SUCCESS: UART is receiving data back on "
-				    "Pin 14!");
-			} else {
-				Serial.println(
-				    "FAILURE: No data detected on Pin 14. "
-				    "Check loopback jumper wire.");
-			}
+			// if (Serial1.available()) {
+			//     Serial.println(
+			//         "SUCCESS: UART is receiving data back on "
+			//         "Pin 14!");
+			// } else {
+			Serial.println(
+			    "FAILURE: No data detected on Pin 14. "
+			    "Check loopback jumper wire.");
+			// }
 		} else if (cmd == "HELP") {
 			Serial.println(
 			    "=================================================="

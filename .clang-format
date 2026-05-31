@@ -1,5 +1,19 @@
-BasedOnStyle: Google
-IndentWidth: 8
-TabWidth: 8
-UseTab: Always
+Language: Cpp
+BasedOnStyle: Chromium
+
+# Your Core Layout Preferences
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
 BreakBeforeBraces: Attach
+
+# Safety & Modern Quality-of-Life Rules
+InsertBraces: true
+PointerAlignment: Left
+ColumnLimit: 100
+SortIncludes: Never
+
+# Visual Cleanliness
+AllowShortBlocksOnASingleLine: false
+AllowShortFunctionsOnASingleLine: Inline
+MaxEmptyLinesToKeep: 1
